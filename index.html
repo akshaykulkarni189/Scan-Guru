@@ -44,10 +44,15 @@
     }
     h1 { margin: 0; font-size: 1.4rem; }
     .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
-    .controls, .actions {
+    .controls, .bridge-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 10px;
       margin-bottom: 14px;
     }
     button, select, input[type="text"] {
@@ -73,7 +78,7 @@
       border-radius: 12px;
       padding: 20px;
       text-align: center;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .preview-grid {
       display: grid;
@@ -93,20 +98,9 @@
       display: block;
       background: #e2e8f0;
     }
-    .bridge-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      background: var(--card);
-      border: 1px solid var(--border);
-      padding: 12px;
-      border-radius: 10px;
-      margin-bottom: 16px;
-    }
     #status { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
     @media print {
-      header, .upload-box, .controls, .actions, .bridge-bar, #status, .no-print {
+      header, .upload-box, .controls, .bridge-bar, #status {
         display: none !important;
       }
       body { background: #ffffff; padding: 0; }
@@ -142,7 +136,8 @@
 
     <div class="bridge-bar">
       <label for="pcUrl">Shop PC Print URL:</label>
-      <input id="pcUrl" type="text" value="http://192.168.1.10:5000/print" style="flex:1; min-width:200px;" />
+      <input id="pcUrl" type="text" value="http://192.168.1.45:5000/print" style="flex:1; min-width:200px;" />
+      <button id="findPrinterBtn" type="button">Find Printer</button>
       <button id="sendPcBtn" type="button">Send to Shop PC</button>
     </div>
 
@@ -158,6 +153,7 @@
     const printBtn = document.getElementById('printBtn');
     const themeBtn = document.getElementById('themeBtn');
     const pcUrlInput = document.getElementById('pcUrl');
+    const findPrinterBtn = document.getElementById('findPrinterBtn');
     const sendPcBtn = document.getElementById('sendPcBtn');
     const statusEl = document.getElementById('status');
 
@@ -253,6 +249,33 @@
     });
     printBtn.addEventListener('click', () => window.print());
     themeBtn.addEventListener('click', () => document.body.classList.toggle('dark'));
+
+    findPrinterBtn.addEventListener('click', async () => {
+      const rawUrl = pcUrlInput.value.trim();
+      let parsed;
+      try {
+        parsed = new URL(rawUrl);
+      } catch (e) {
+        statusEl.textContent = 'Enter a valid Shop PC URL (example: http://192.168.1.45:5000/print).';
+        return;
+      }
+
+      const statusUrl = parsed.origin + '/status';
+      statusEl.textContent = 'Searching for printer bridge at ' + parsed.origin + '...';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+
+      try {
+        const res = await fetch(statusUrl, { method: 'GET', signal: controller.signal });
+        clearTimeout(timer);
+        statusEl.textContent = res.ok
+          ? 'Printer bridge found at ' + parsed.origin + ' (ready to print).'
+          : 'Bridge responded with status ' + res.status + ' at ' + parsed.origin + '.';
+      } catch (err) {
+        clearTimeout(timer);
+        statusEl.textContent = 'No response from ' + parsed.origin + '. Check Wi-Fi, PC IP, and bridge script.';
+      }
+    });
 
     sendPcBtn.addEventListener('click', async () => {
       const firstCanvas = previewGrid.querySelector('canvas');
